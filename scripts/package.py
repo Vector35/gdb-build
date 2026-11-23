@@ -143,7 +143,7 @@ def sign_windows(executable):
         raise SystemExit("Missing Windows signing configuration: " + ", ".join(missing))
 
     command = [
-        "java", "-jar", os.environ["GDB_JSIGN_JAR"],
+        os.environ.get("GDB_JAVA_EXE", "java.exe"), "-jar", os.environ["GDB_JSIGN_JAR"],
         "--name", "Binary Ninja", "--url", "https://binary.ninja/",
         "--storetype", "PIV", "--storepass", "env:YUBIKEY_PIN",
         "--alias", "AUTHENTICATION", "--certfile", os.environ["GDB_WINDOWS_CERTIFICATE"],
@@ -152,16 +152,17 @@ def sign_windows(executable):
     for server in ("http://timestamp.digicert.com", "http://timestamp.comodoca.com/rfc3161"):
         result = subprocess.run(
             [*command, "--tsaurl", server, str(executable.resolve())],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120, text=True,
         )
         if result.returncode == 0:
             break
         print(f"Windows signing failed using {server} (exit {result.returncode})", file=sys.stderr)
+        print(result.stdout.replace(os.environ["YUBIKEY_PIN"], "[redacted]"), file=sys.stderr)
     else:
         raise SystemExit("Could not sign gdb.exe")
 
     subprocess.run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+        [os.environ.get("GDB_POWERSHELL_EXE", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command",
          "$s = Get-AuthenticodeSignature -LiteralPath $env:GDB_VERIFY_EXE; "
          "if ($s.Status -ne 'Valid' -or -not $s.TimeStamperCertificate) { "
          "Write-Error ('Invalid or untimestamped GDB signature: ' + $s.StatusMessage); exit 1 }"],

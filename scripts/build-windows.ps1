@@ -1,5 +1,11 @@
 $ErrorActionPreference = "Stop"
 
+if ($env:GDB_WINDOWS_SIGN -eq "1") {
+    # MSYS2's login shell may replace the native Windows PATH.
+    $env:GDB_JAVA_EXE = (Get-Command java.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $env:GDB_POWERSHELL_EXE = (Get-Process -Id $PID).Path
+}
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Versions = @{}
 Get-Content (Join-Path $RepoRoot "versions.env") | ForEach-Object {

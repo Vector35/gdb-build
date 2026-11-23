@@ -87,10 +87,11 @@ PY
 
 download_and_verify() {
     local url="$1" archive_path="$2" expected_sha="$3"
+    shift 3
     if [[ ! -f "$archive_path" ]]; then
         local candidate temporary_path
         temporary_path="$(mktemp "$archive_path.partial.XXXXXX")"
-        for candidate in "$url" "${url/ftp.gnu.org/mirrors.kernel.org}"; do
+        for candidate in "$url" "$@" "${url/ftp.gnu.org/mirrors.kernel.org}"; do
             if curl --fail --silent --show-error --location \
                 --connect-timeout 10 --max-time 180 --retry 2 \
                 --output "$temporary_path" "$candidate"; then
@@ -118,7 +119,8 @@ download_and_verify() {
     fi
 }
 
-download_and_verify "https://ftp.gnu.org/gnu/gdb/gdb-$GDB_VERSION.tar.xz" "$archive" "$GDB_SHA256"
+download_and_verify "https://ftp.gnu.org/gnu/gdb/gdb-$GDB_VERSION.tar.xz" "$archive" "$GDB_SHA256" \
+    "https://sourceware.org/pub/gdb/releases/gdb-$GDB_VERSION.tar.xz"
 
 tar -xf "$archive" --strip-components=1 -C "$source_dir"
 
@@ -151,7 +153,13 @@ build_dependency() {
     if [[ "$platform_name" == "macosx" ]]; then
         dep_obj="$build_dir/$name-static-obj"
     fi
-    download_and_verify "https://ftp.gnu.org/gnu/$name/$name-$version.tar.xz" "$dep_archive" "$sha"
+    local source_url="https://ftp.gnu.org/gnu/$name/$name-$version.tar.xz"
+    if [[ "$name" == "mpfr" ]]; then
+        download_and_verify "$source_url" "$dep_archive" "$sha" \
+            "https://www.mpfr.org/mpfr-$version/mpfr-$version.tar.xz"
+    else
+        download_and_verify "$source_url" "$dep_archive" "$sha"
+    fi
     mkdir -p "$dep_source" "$dep_obj"
     tar -xf "$dep_archive" --strip-components=1 -C "$dep_source"
     # configure_extra is controlled by this script and intentionally split into arguments.
