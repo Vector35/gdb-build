@@ -55,7 +55,19 @@ signature verification; it does not change a shared MSYS2 installation's setting
 The PowerShell entry point locates an existing MSYS2 installation or bootstraps
 a pinned, SHA-256-verified portable MSYS2 environment in the workspace. It then
 installs the required MinGW packages with `pacman` and invokes the shared build
-logic. It does not require or perform code signing.
+logic. Local builds are unsigned by default. Jenkins requires Windows signing
+before archiving. To enable it locally, set `GDB_WINDOWS_SIGN=1` and provide:
+
+- `GDB_JSIGN_JAR`: path to the Jsign JAR.
+- `GDB_WINDOWS_CERTIFICATE`: path to the signing certificate file.
+- `YUBIKEY_PIN`: PIN for the PIV signing key, injected as a secret in CI.
+
+The Windows worker needs Java on its PATH and access to the PIV signing key.
+In Jenkins, set the two path parameters above and
+`WINDOWS_SIGNING_CREDENTIAL` to the ID of a secret-text credential containing
+the PIN. Jenkins binds it to `YUBIKEY_PIN` for the Windows build.
+Packaging signs and verifies the timestamped Authenticode signature on
+`gdb.exe`. Consumers should copy the signed executable unchanged.
 
 ## Jenkins
 

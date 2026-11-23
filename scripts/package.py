@@ -136,6 +136,41 @@ def bundle_windows(executable, bin_dir):
         )
 
 
+def sign_windows(executable):
+    required = ("GDB_JSIGN_JAR", "GDB_WINDOWS_CERTIFICATE", "YUBIKEY_PIN")
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        raise SystemExit("Missing Windows signing configuration: " + ", ".join(missing))
+
+    command = [
+        "java", "-jar", os.environ["GDB_JSIGN_JAR"],
+        "--name", "Binary Ninja", "--url", "https://binary.ninja/",
+        "--storetype", "PIV", "--storepass", "env:YUBIKEY_PIN",
+        "--alias", "AUTHENTICATION", "--certfile", os.environ["GDB_WINDOWS_CERTIFICATE"],
+        "--tsmode", "RFC3161",
+    ]
+    for server in ("http://timestamp.digicert.com", "http://timestamp.comodoca.com/rfc3161"):
+        result = subprocess.run(
+            [*command, "--tsaurl", server, str(executable.resolve())],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
+        )
+        if result.returncode == 0:
+            break
+        print(f"Windows signing failed using {server} (exit {result.returncode})", file=sys.stderr)
+    else:
+        raise SystemExit("Could not sign gdb.exe")
+
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+         "$s = Get-AuthenticodeSignature -LiteralPath $env:GDB_VERIFY_EXE; "
+         "if ($s.Status -ne 'Valid' -or -not $s.TimeStamperCertificate) { "
+         "Write-Error ('Invalid or untimestamped GDB signature: ' + $s.StatusMessage); exit 1 }"],
+        env={**os.environ, "GDB_VERIFY_EXE": str(executable.resolve())},
+        check=True, timeout=60,
+    )
+    print("Signed and verified gdb.exe")
+
+
 def verify_relocated_data_directory(archive_path, executable_name, platform):
     # Run the actual packaged executable from a different prefix, without
     # --data-directory, exactly as the Linux and Windows adapters launch it.
@@ -183,6 +218,8 @@ def main():
         bundle_macos(executable, lib_dir)
     elif args.platform == "win64":
         bundle_windows(executable, executable.parent)
+        if os.environ.get("GDB_WINDOWS_SIGN") == "1":
+            sign_windows(executable)
 
     if args.platform == "macosx":
         sign_macos(executable, lib_dir)

@@ -12,6 +12,9 @@ pipeline {
             choices: ['all', 'linux', 'linux-arm', 'macosx', 'win64'],
             description: 'Build all platforms or one native platform'
         )
+        string(name: 'WINDOWS_SIGNING_CREDENTIAL', description: 'Jenkins secret-text credential ID for the Windows PIV PIN')
+        string(name: 'GDB_JSIGN_JAR', description: 'Jsign JAR path on the Windows worker')
+        string(name: 'GDB_WINDOWS_CERTIFICATE', description: 'Signing certificate path on the Windows worker')
     }
 
     options {
@@ -51,7 +54,15 @@ pipeline {
                                 if (isUnix()) {
                                     sh "./scripts/build-posix.sh '${PLATFORM}'"
                                 } else {
-                                    powershell './scripts/build-windows.ps1'
+                                    if (!params.WINDOWS_SIGNING_CREDENTIAL?.trim() ||
+                                        !params.GDB_JSIGN_JAR?.trim() || !params.GDB_WINDOWS_CERTIFICATE?.trim()) {
+                                        error('Configure the Windows signing credential ID, Jsign JAR, and certificate before building')
+                                    }
+                                    withCredentials([string(credentialsId: params.WINDOWS_SIGNING_CREDENTIAL.trim(), variable: 'YUBIKEY_PIN')]) {
+                                        withEnv(['GDB_WINDOWS_SIGN=1']) {
+                                            powershell './scripts/build-windows.ps1'
+                                        }
+                                    }
                                 }
                             }
                         }
