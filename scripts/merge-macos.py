@@ -2,8 +2,12 @@
 import pathlib
 import shutil
 import subprocess
+import sys
 
 repo = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(repo))
+from target_gdb_version import gdb_version
+
 arm = repo / 'stage/macosx-arm64/GDB'
 x86 = repo / 'stage/macosx/GDB'
 destination = repo / 'stage/macosx-universal/GDB'
@@ -21,11 +25,9 @@ for architecture in ('arm64', 'x86_64'):
                              '-q', '-nx', '--interpreter=mi2'],
                             input='-gdb-version\n-gdb-exit\n', text=True,
                             capture_output=True, timeout=30, check=True)
-    if '^done' not in result.stdout or '17.2' not in result.stdout:
+    if '^done' not in result.stdout or gdb_version not in result.stdout:
         raise RuntimeError(f'{architecture} MI smoke test failed')
-versions = dict(line.split('=', 1) for line in (repo / 'versions.env').read_text().splitlines()
-                if line and not line.startswith('#') and '=' in line)
 subprocess.run(['python3', str(repo / 'scripts/package.py'), '--platform', 'macosx',
-                '--version', versions['GDB_VERSION'],
+                '--version', gdb_version,
                 '--root', str(destination), '--output',
-                str(repo / f"artifacts/gdb_macosx_{versions['GDB_VERSION']}.zip")], check=True)
+                str(repo / f"artifacts/gdb_macosx_{gdb_version}.zip")], check=True)

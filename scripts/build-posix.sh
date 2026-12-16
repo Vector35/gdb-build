@@ -20,6 +20,7 @@ fi
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../versions.env
 source "$repo_root/versions.env"
+GDB_VERSION="$(python3 "$repo_root/target_gdb_version.py")"
 
 download_dir="$repo_root/downloads"
 build_dir="$repo_root/build/$platform_name"

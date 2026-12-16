@@ -3,7 +3,7 @@
 Reproducible native builds of GNU GDB for Linux, macOS, and Windows. The
 result is a relocatable archive suitable for embedding in another application.
 
-The source version and SHA-256 are pinned in `versions.env`. Builds deliberately
+The source version is pinned in `target_gdb_version.py` and the SHA-256 in `versions.env`. Builds deliberately
 disable Python, Guile, and source-highlight to keep the runtime small. macOS
 executables are signed before packaging.
 
@@ -13,7 +13,7 @@ Each build produces `artifacts/gdb_<platform>_<version>.zip`. Archives have the
 same layout on every host:
 
 ```
-GDB/
+GDB/<version>/
   COPYING
   bin/gdb[.exe]
   lib/                 # non-system runtime libraries, when needed

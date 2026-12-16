@@ -172,13 +172,13 @@ def sign_windows(executable):
     print("Signed and verified gdb.exe")
 
 
-def verify_relocated_data_directory(archive_path, executable_name, platform):
+def verify_relocated_data_directory(archive_path, executable_name, platform, version):
     # Run the actual packaged executable from a different prefix, without
     # --data-directory, exactly as the Linux and Windows adapters launch it.
     with tempfile.TemporaryDirectory() as directory:
         with zipfile.ZipFile(archive_path) as archive:
             archive.extractall(directory)
-        root = pathlib.Path(directory) / "GDB"
+        root = pathlib.Path(directory) / "GDB" / version
         executable = root / "bin" / executable_name
         executable.chmod(0o755)
         data_directory = root / "share" / "gdb"
@@ -240,14 +240,14 @@ def main():
         for path in sorted(args.root.rglob("*")):
             if not path.is_file():
                 continue
-            relative = pathlib.Path("GDB") / path.relative_to(args.root)
+            relative = pathlib.Path("GDB") / args.version / path.relative_to(args.root)
             info = zipfile.ZipInfo(relative.as_posix())
             info.compress_type = zipfile.ZIP_DEFLATED
             mode = 0o755 if os.access(path, os.X_OK) else 0o644
             info.external_attr = mode << 16
             archive.writestr(info, path.read_bytes())
     if args.platform.startswith("linux") or args.platform == "win64":
-        verify_relocated_data_directory(pending, executable.name, args.platform)
+        verify_relocated_data_directory(pending, executable.name, args.platform, args.version)
     pending.replace(args.output)
     print(args.output)
 
