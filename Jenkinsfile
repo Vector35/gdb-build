@@ -1,3 +1,20 @@
+def doCheckout() {
+    if (!env.BUILD_COMMIT) {
+        error('BUILD_COMMIT was not set by the controller checkout')
+    }
+
+    // Pin agent checkouts to the revision selected at the start of the build
+    checkoutWithRetry(false) {
+        scmGit(
+            branches: [[name: env.BUILD_COMMIT]],
+            extensions: [
+                cleanBeforeCheckout(deleteUntrackedNestedRepositories: true)
+            ],
+            userRemoteConfigs: scm.userRemoteConfigs
+        )
+    }
+}
+
 pipeline {
     agent none
 
@@ -24,6 +41,16 @@ pipeline {
     }
 
     stages {
+        stage('Checkout') {
+            agent { label 'master' }
+            options { skipDefaultCheckout true }
+            steps {
+                script {
+                    def checkoutVars = checkoutWithRetry(true) { scm }
+                    env.BUILD_COMMIT = checkoutVars.GIT_COMMIT
+                }
+            }
+        }
         stage('Build') {
             matrix {
                 agent { label "${PLATFORM}" }
@@ -45,7 +72,7 @@ pipeline {
                     stage('Checkout') {
                         steps {
                             cleanWs()
-                            checkout scm
+                            doCheckout()
                         }
                     }
                     stage('Compile and package') {
@@ -67,10 +94,20 @@ pipeline {
                             }
                         }
                     }
-                }
-                post {
-                    always {
-                        archiveArtifacts artifacts: 'artifacts/gdb_*.zip', allowEmptyArchive: true, fingerprint: true
+                    stage('Publish artifacts') {
+                        steps {
+                            archiveArtifacts artifacts: 'artifacts/gdb_*.zip', fingerprint: true
+                            script {
+                                if (params.SCM_BRANCH == 'main') {
+                                    publishPrebuiltArtifacts(
+                                        dependency: 'gdb',
+                                        commit: env.BUILD_COMMIT,
+                                        artifactBaseDir: 'artifacts',
+                                        artifacts: '*.zip'
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
